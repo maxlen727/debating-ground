@@ -7,7 +7,13 @@ plugins {
 android {
     // 和原来的网页套壳版（Capacitor）同一个包名：原生版直接替换了它（#104）
     namespace = "debating.ground.app"
-    compileSdk = 37
+    // Compose 1.13 起要求用 37.1 的安卓 API 编译（#191）；只影响编译，targetSdk 不变，运行时行为不变
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
 
     defaultConfig {
         applicationId = "debating.ground.app"

@@ -9,7 +9,7 @@
 
 ## 本地构建
 
-需要 JDK 21 和安卓 SDK（compileSdk 37）。用 Android Studio 打开 `native/` 目录即可，命令行：
+需要 JDK 21 和安卓 SDK（compileSdk 37.1）。用 Android Studio 打开 `native/` 目录即可，命令行：
 
 ```bash
 cd native
