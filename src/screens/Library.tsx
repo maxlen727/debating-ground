@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { MODES } from '../../shared/modes.ts';
 import { discussAgain, openCard, openMaterial, selfCheck, teachBack } from '../actions.ts';
 import { BusyStrip, Empty, ErrorBanner, Icon, TopBar } from '../components/ui.tsx';
 import { exportLibrary, exportNote } from '../lib/exporter.ts';
 import { isMaterialNote, isNoteFor, sameConcept, tally, type Note } from '../lib/notes.ts';
 import { SEARCH_MIN_CARDS, searchCards } from '../lib/search.ts';
+import { returnScroll } from '../lib/motion.ts';
 import { go, update, useApp } from '../store.ts';
 import { Bullets, PointList } from './Review.tsx';
 
@@ -38,10 +39,19 @@ function Meter({ n }: { n: Note }) {
   );
 }
 
+let lastQuery = '';
 export function Library() {
   const { library } = useApp();
   // 搜索词只在这一页里，不存档
-  const [query, setQuery] = useState('');
+  // 从卡片返回：搜索词还在，列表滚回原来的位置，卡片才能缩回它在列表里的那一格
+  const [back] = useState(() => returnScroll('library'));
+  const [query, setQuery] = useState(() => (back === null ? '' : lastQuery));
+  useEffect(() => {
+    lastQuery = query;
+  }, [query]);
+  useLayoutEffect(() => {
+    if (back) window.scrollTo({ top: back });
+  }, [back]);
   const searching = query.trim() !== '';
   const list = searching ? searchCards(library, query) : library;
   return (

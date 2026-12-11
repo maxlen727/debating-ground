@@ -1,9 +1,10 @@
 import { MODES, MODE_ORDER } from '../../shared/modes.ts';
 import type { ModeId } from '../../shared/types.ts';
 import { openMaterials, prepare, setContextDraft } from '../actions.ts';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { BusyStrip, ErrorBanner, Icon } from '../components/ui.tsx';
 import { CaretField } from '../components/SmoothCaret.tsx';
+import { useArrivedInTransition } from '../lib/motion.ts';
 import { go, typing, update, useApp } from '../store.ts';
 
 const EXAMPLES = ['机会成本', '贝叶斯定理', '边际效用', '认知失调', '光速不变原理', '梯度下降'];
@@ -171,7 +172,7 @@ export function Learn() {
         {/* 写下概念后，开始按钮才从底部升起：没写时不摆一条点不了的灰按钮。
             左边先看看题目、要点和角色（或者邀请同学），右边一句话开始，写明用哪种方式讨论哪个概念 */}
         {config.concept.trim() && (
-          <div className="start-bar">
+          <StartBar>
             <button
               className="secondary"
               disabled={!canStart}
@@ -200,9 +201,16 @@ export function Learn() {
                 <Icon name="send" size={20} />
               </span>
             </button>
-          </div>
+          </StartBar>
         )}
       </div>
     </div>
   );
+}
+
+// 开始按钮这一条：写下概念时从底部升起。从准备页返回时它是在页面过渡里出现的，
+// 主按钮由过渡从准备页的按钮变形过来，这时不再自己升起，免得两种动效叠在一起
+function StartBar({ children }: { children: ReactNode }) {
+  const morphing = useArrivedInTransition();
+  return <div className={'start-bar' + (morphing ? ' morphing' : '')}>{children}</div>;
 }

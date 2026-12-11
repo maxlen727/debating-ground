@@ -62,9 +62,14 @@ function measure(el: Field, pos: number) {
 }
 
 export function useSmoothCaret(ref: RefObject<Field | null>) {
-  const [box, setBox] = useState<{ x: number; y: number; h: number; on: boolean; moving: boolean }>(
-    { x: 0, y: 0, h: 0, on: false, moving: false },
-  );
+  const [box, setBox] = useState<{
+    x: number;
+    y: number;
+    h: number;
+    on: boolean;
+    moving: boolean;
+    jump: boolean;
+  }>({ x: 0, y: 0, h: 0, on: false, moving: false, jump: false });
   const frame = useRef(0),
     rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const sync = useCallback(() => {
@@ -76,14 +81,15 @@ export function useSmoothCaret(ref: RefObject<Field | null>) {
       const collapsed = el.selectionStart !== null && el.selectionStart === el.selectionEnd;
       el.classList.toggle('caret-hidden', focused && collapsed);
       if (!focused || !collapsed) {
-        setBox(b => ({ ...b, on: false }));
+        setBox(b => ({ ...b, on: false, jump: false }));
         return;
       }
       const m = measure(el, el.selectionStart ?? 0);
       // 超出可见区域时不画（例如滚动到别处）
       const visible =
         m.y + m.h > 0 && m.y < el.clientHeight + 2 && m.x >= -1 && m.x <= el.clientWidth + 2;
-      setBox({ ...m, on: visible, moving: true });
+      // 刚出现（聚焦、选区收起、滚回可见处）时直接出现在光标处，不从上一次的位置滑过来
+      setBox(b => ({ ...m, on: visible, moving: true, jump: !b.on }));
       clearTimeout(rest.current);
       rest.current = setTimeout(() => setBox(b => ({ ...b, moving: false })), 450);
     });
@@ -139,7 +145,12 @@ export function CaretField({
       {children}
       <i
         aria-hidden="true"
-        className={'smooth-caret' + (box.on ? ' on' : '') + (box.moving ? ' moving' : '')}
+        className={
+          'smooth-caret' +
+          (box.on ? ' on' : '') +
+          (box.moving ? ' moving' : '') +
+          (box.jump ? ' jump' : '')
+        }
         style={{ transform: `translate3d(${box.x}px, ${box.y}px, 0)`, height: box.h }}
       />
     </span>

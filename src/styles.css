@@ -750,6 +750,10 @@ select:focus {
   place-items: center;
   background: color-mix(in srgb, var(--brand-ink) 14%, transparent);
 }
+/* 返回学习页时，主按钮由页面过渡从上一页的按钮变形过来，不再自己从底下升起 */
+.start-bar.morphing {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .start-bar {
     animation: none;
@@ -1228,9 +1232,12 @@ select:focus {
   background: var(--lit);
   color: var(--lit-ink);
   font-weight: 650;
+}
+.pt.lit.pop {
   animation: lit-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-/* 点亮时轻轻弹一下；发光交给全页的光源（不再用会被横向滚动条裁成方块的外发光） */
+/* 刚点亮时轻轻弹一下（pop 只加在刚点亮的那个上：进页面时已经亮着的不再全体弹一遍）；
+   发光交给全页的光源（不再用会被横向滚动条裁成方块的外发光） */
 @keyframes lit-pop {
   40% {
     transform: scale(1.08);
@@ -1859,6 +1866,10 @@ select:focus {
 .smooth-caret:not(.on) {
   animation: none;
   opacity: 0;
+  transition: none;
+}
+/* 刚出现的那一下直接落在光标处 */
+.smooth-caret.jump {
   transition: none;
 }
 @keyframes caret-blink {
@@ -3561,9 +3572,15 @@ select:focus {
   animation-duration: 520ms;
   animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
+/* 圆角和面板本身一致（手机上 28px，宽屏和横屏手机上的对话框 24px），变形结束时角不会跳一下 */
 ::view-transition-group(sheet) {
   overflow: clip;
-  border-radius: 20px;
+  border-radius: 28px;
+}
+@media (min-width: 840px), (orientation: landscape) and (max-height: 500px) {
+  ::view-transition-group(sheet) {
+    border-radius: 24px;
+  }
 }
 ::view-transition-old(sheet),
 ::view-transition-new(sheet) {
@@ -3867,7 +3884,8 @@ body::after {
     opacity: 0;
   }
 }
-@media (min-width: 840px) {
+/* 居中的对话框（宽屏、横屏手机）原地放大出现，不像底部面板那样从下面升起 */
+@media (min-width: 840px), (orientation: landscape) and (max-height: 500px) {
   .sheet {
     animation-name: pop-in;
   }

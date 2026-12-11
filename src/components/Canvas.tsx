@@ -13,6 +13,7 @@ import {
   type GraphRow,
 } from '../lib/canvas.ts';
 import { flash } from '../lib/light.ts';
+import { holdAutoScroll, scrollMotion } from '../lib/motion.ts';
 import { update, useApp, type Session } from '../store.ts';
 import { CaretField } from './SmoothCaret.tsx';
 import { Icon, Sheet } from './ui.tsx';
@@ -172,11 +173,13 @@ export function GraphSheet({ s }: { s: Session }) {
       sheet.scrollTop = row.offsetTop + listRef.current!.offsetTop - sheet.clientHeight / 2;
   }, []);
   const jump = (row: GraphRow) => {
+    // 换到那个分支时讨论页先别自动滚到底：不然页面先一路滚到底，再滚回这条发言
+    holdAutoScroll(1000);
     goToBranch(row.branch);
-    // 等页面切过去、列表滚完，再把那条发言滚到中间，让它亮一下
+    // 等面板收起，再把那条发言滚到中间，让它亮一下
     setTimeout(() => {
       const el = document.querySelector(`[data-entry="${row.id}"]`);
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.scrollIntoView({ block: 'center', behavior: scrollMotion() });
       setTimeout(
         () => flash(el?.querySelector('.bubble') ?? el, { radius: 190, strength: 0.8 }),
         380,

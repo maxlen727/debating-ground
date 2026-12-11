@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flash } from '../lib/light.ts';
+import { autoScrollHeld, litTracker, scrollMotion } from '../lib/motion.ts';
 import { MODES } from '../../shared/modes.ts';
 import type { ChatMessage } from '../../shared/types.ts';
 import {
@@ -66,7 +67,17 @@ function useLightCues(s: S | null) {
     const lit = s.covered.find(i => !prev.covered.includes(i));
     if (lit !== undefined) {
       const chip = document.querySelectorAll('.progress .pt')[lit];
-      chip?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      // 只横着滚要点那一行，把它滚到中间。不用 scrollIntoView：它会连整页一起滚，
+      // 打断同时在进行的“滚到最新发言”
+      const row = chip?.parentElement;
+      if (chip && row) {
+        const c = chip.getBoundingClientRect(),
+          r = row.getBoundingClientRect();
+        row.scrollTo?.({
+          left: row.scrollLeft + c.left - r.left - (row.clientWidth - c.width) / 2,
+          behavior: scrollMotion(),
+        });
+      }
       const t = setTimeout(() => flash(chip, { radius: 230 }), 260);
       return () => clearTimeout(t);
     }
@@ -88,14 +99,23 @@ function useLightCues(s: S | null) {
   }, [s?.id, s?.covered.length, s?.entries.length, s?.at]);
 }
 
+// 要点刚点亮时弹一下；进页面、换分支时已经亮着的不弹
+const freshLit = litTracker();
+
 export function Session() {
   const { session: s, ui } = useApp();
   const live = useLive();
   useLightCues(s);
   const count = s ? s.entries.length : 0;
   const aiBusy = s?.room?.aiBusy;
+  // 进讨论页、换一场讨论时，直接停在最新的发言（在画出来之前），不从开头一路滚下来
+  useLayoutEffect(() => {
+    window.scrollTo({ top: document.body.scrollHeight });
+  }, [s?.id]);
   useEffect(() => {
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    // 从分支图跳到某条发言：那边会把那条发言滚到中间，这里不先滚到底
+    if (autoScrollHeld()) return;
+    window.scrollTo({ top: document.body.scrollHeight, behavior: scrollMotion() });
   }, [count, ui.busy, ui.hint, aiBusy, live?.id, s?.at]);
   // 生成中跟着文字往下滚；用户自己往上翻时不打扰
   const growing = live?.kind === 'msg' ? live.text.length : 0;
@@ -127,6 +147,7 @@ export function Session() {
       </div>
     );
 
+  const fresh = freshLit(s.id, s.covered, Date.now());
   const debate = s.mode === 'debate';
   // 追问和圆桌都能展开分支（#142）：只显示正在看的这一层（主干或某个分支）
   const canvas = canBranch(s);
@@ -190,7 +211,7 @@ export function Session() {
               <span
                 role="listitem"
                 key={i}
-                className={'pt' + (s.covered.includes(i) ? ' lit' : '')}
+                className={'pt' + (s.covered.includes(i) ? ' lit' : '') + (fresh(i) ? ' pop' : '')}
                 style={{ '--vtn': 'pt-' + i } as CSSProperties}
               >
                 {k}
