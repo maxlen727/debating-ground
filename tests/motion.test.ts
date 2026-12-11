@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   autoScrollHeld,
+  followTracker,
   holdAutoScroll,
   inTransition,
   litTracker,
   navKind,
+  ownEntry,
   returnScroll,
   scrollMotion,
   transition,
@@ -132,6 +134,42 @@ test('jumping to an entry holds the automatic scroll to the bottom for a moment'
   assert.equal(autoScrollHeld(), true);
   holdAutoScroll(0);
   assert.equal(autoScrollHeld(), false);
+});
+
+test('the discussion stops following the latest message while the user reads further up', () => {
+  const f = followTracker(160);
+  assert.equal(f.away, false);
+  f.scrolled(40, 0);
+  assert.equal(f.away, false, 'near the bottom still follows');
+  f.scrolled(900, 10);
+  assert.equal(f.away, true, 'scrolled up to read');
+  f.toBottom(1000, 700);
+  assert.equal(f.away, false, 'our own scroll to the bottom follows again');
+  f.scrolled(900, 1200);
+  assert.equal(f.away, false, 'scroll events during our smooth scroll are not the user');
+  f.scrolled(900, 1800);
+  assert.equal(f.away, true, 'after it settles, scrolling up counts again');
+  f.toBottom(2000, 700);
+  f.toBottom(2100, 0);
+  f.scrolled(900, 2300);
+  assert.equal(f.away, false, 'an instant scroll does not cut a smooth one short');
+  f.toBottom(3000, 0);
+  f.scrolled(900, 3010);
+  assert.equal(f.away, true, 'instant scrolls while text streams in do not block the user');
+});
+
+test('only my own messages and summaries pull the discussion back to the bottom', () => {
+  assert.equal(ownEntry({ kind: 'msg', who: 'learner' }), true);
+  assert.equal(ownEntry({ kind: 'reflect' }), true);
+  assert.equal(ownEntry({ kind: 'msg', who: 'tutor' }), false);
+  assert.equal(ownEntry({ kind: 'sys' }), false);
+  assert.equal(ownEntry(undefined), false);
+  assert.equal(ownEntry({ kind: 'msg', who: 'learner', memberId: 'a' }, 'a'), true);
+  assert.equal(
+    ownEntry({ kind: 'msg', who: 'learner', memberId: 'b' }, 'a'),
+    false,
+    'a classmate in a room',
+  );
 });
 
 test('outside a page transition nothing counts as arriving in one', () => {
