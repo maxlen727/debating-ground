@@ -1,7 +1,13 @@
 import type { CSSProperties } from 'react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flash } from '../lib/light.ts';
-import { autoScrollHeld, litTracker, scrollMotion } from '../lib/motion.ts';
+import {
+  autoScrollHeld,
+  followTracker,
+  litTracker,
+  ownEntry,
+  scrollMotion,
+} from '../lib/motion.ts';
 import { MODES } from '../../shared/modes.ts';
 import type { ChatMessage } from '../../shared/types.ts';
 import {
@@ -101,6 +107,13 @@ function useLightCues(s: S | null) {
 
 // 要点刚点亮时弹一下；进页面、换分支时已经亮着的不弹
 const freshLit = litTracker();
+// 用户是不是自己往上翻走了（讨论页同一时间只有一个）
+const follow = followTracker();
+const toBottom = (behavior: ScrollBehavior) => {
+  // 生成中每来一段字都瞬间滚一下，这时不能屏蔽用户的滚动，不然用户往上翻不走
+  follow.toBottom(Date.now(), behavior === 'smooth' ? 700 : 0);
+  window.scrollTo({ top: document.body.scrollHeight, behavior });
+};
 
 export function Session() {
   const { session: s, ui } = useApp();
@@ -108,21 +121,39 @@ export function Session() {
   useLightCues(s);
   const count = s ? s.entries.length : 0;
   const aiBusy = s?.room?.aiBusy;
+  // 记下用户是不是自己往上翻走了
+  useEffect(() => {
+    const onScroll = () =>
+      follow.scrolled(document.body.scrollHeight - window.innerHeight - window.scrollY, Date.now());
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   // 进讨论页、换一场讨论时，直接停在最新的发言（在画出来之前），不从开头一路滚下来
   useLayoutEffect(() => {
-    window.scrollTo({ top: document.body.scrollHeight });
+    toBottom('auto');
   }, [s?.id]);
+  // 有新东西时滚到底。用户往上翻着看时，只有用户自己的动作（发言、写小结、要提示、换分支、开始等 AI）才拽回来，
+  // 别人的发言、AI 的回复不打扰
+  const last = s?.entries[s.entries.length - 1];
+  const asked = useRef({ count, busy: ui.busy, hint: ui.hint, at: s?.at });
   useEffect(() => {
+    const was = asked.current;
+    asked.current = { count, busy: ui.busy, hint: ui.hint, at: s?.at };
     // 从分支图跳到某条发言：那边会把那条发言滚到中间，这里不先滚到底
     if (autoScrollHeld()) return;
-    window.scrollTo({ top: document.body.scrollHeight, behavior: scrollMotion() });
+    const mine =
+      (count > was.count && ownEntry(last, s?.room?.memberId)) ||
+      (!!ui.busy && ui.busy !== was.busy) ||
+      (!!ui.hint && ui.hint !== was.hint) ||
+      s?.at !== was.at;
+    if (mine || !follow.away) toBottom(scrollMotion());
+    // 只在这几样变了的时候才考虑滚动。last 每次更新都是新对象（store 会复制整个状态），放进来就每次都滚
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count, ui.busy, ui.hint, aiBusy, live?.id, s?.at]);
   // 生成中跟着文字往下滚；用户自己往上翻时不打扰
   const growing = live?.kind === 'msg' ? live.text.length : 0;
   useEffect(() => {
-    if (!growing) return;
-    const nearBottom = window.innerHeight + window.scrollY > document.body.scrollHeight - 160;
-    if (nearBottom) window.scrollTo({ top: document.body.scrollHeight });
+    if (growing && !follow.away) toBottom('auto');
   }, [growing]);
 
   if (!s)

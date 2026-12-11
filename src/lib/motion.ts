@@ -196,3 +196,34 @@ export function litTracker(window = 700) {
     return (i: number) => now - (since.get(i) ?? -Infinity) < window;
   };
 }
+
+// 讨论页跟着最新发言往下走，但用户自己往上翻着看的时候，别人的新发言、AI 的回复不把他拽回底部。
+// 只看用户自己的滚动：我们刚发起的滚到底（平滑滚动要滚一会儿）期间的滚动事件不算
+export function followTracker(threshold = 160) {
+  let away = false;
+  let autoUntil = 0;
+  return {
+    // 页面滚动时调用，gap 是视口底边到页面底部的距离
+    scrolled(gap: number, now: number) {
+      if (now < autoUntil) return;
+      away = gap > threshold;
+    },
+    // 我们要把页面滚到底时调用。平滑滚动要滚一会儿，settle 是这段时间；瞬间滚动传 0
+    toBottom(now: number, settle = 700) {
+      away = false;
+      autoUntil = Math.max(autoUntil, now + settle);
+    },
+    get away() {
+      return away;
+    },
+  };
+}
+// 这条是不是“我”刚发的：单人讨论里学习者的发言和小结，多人房间里只算自己的
+export function ownEntry(
+  e: { kind: string; who?: string; memberId?: string } | undefined,
+  me?: string,
+): boolean {
+  if (!e) return false;
+  if (e.kind === 'reflect') return true;
+  return e.kind === 'msg' && e.who === 'learner' && (!e.memberId || e.memberId === me);
+}
