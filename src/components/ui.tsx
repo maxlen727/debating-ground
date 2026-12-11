@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { cancelAI } from '../lib/ai.ts';
+import { useArrivedInTransition } from '../lib/motion.ts';
 import { go, update, useApp, type Screen } from '../store.ts';
 import type { PointStatus } from '../../shared/types.ts';
 import { STATUS_LABEL } from '../../shared/modes.ts';
@@ -194,9 +195,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // 在页面过渡里打开的面板由过渡负责从按钮里长出来，不再叠一层自己的弹出动画
-  const [morphing] = useState(
-    () => typeof document !== 'undefined' && !!document.documentElement.dataset.nav,
-  );
+  const morphing = useArrivedInTransition();
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -228,12 +227,16 @@ export function Sheet({
     const d = e.clientY - start.current.y;
     const v = d / Math.max(1, performance.now() - start.current.t); // 像素/毫秒
     start.current = null;
+    // 往下拖到底关掉：面板停在松手的位置缩回去，不先弹回原位再关。
+    // 万一没关上（比如这时不让关），等过渡做完再弹回去；关上了它已经卸下，这一步什么也不做
+    if ((d > 120 || v > 0.8) && !expanded) {
+      onClose();
+      setTimeout(() => setDragY(0), 600);
+      return;
+    }
     setDragY(0);
     if ((d < -60 || v < -0.8) && canExpand && !expanded) setExpanded(true);
-    else if (d > 120 || v > 0.8) {
-      if (expanded) setExpanded(false);
-      else onClose();
-    }
+    else if (d > 120 || v > 0.8) setExpanded(false);
   };
   return (
     <div className={'sheet-backdrop' + (morphing ? ' morphing' : '')} onClick={onClose}>

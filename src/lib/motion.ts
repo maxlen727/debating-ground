@@ -3,6 +3,7 @@
 // 同名（view-transition-name）的元素从旧位置变形到新位置，其余部分按前进/后退的方向滑入滑出。
 // 面板从点开它的那个按钮长出来，关上时缩回那个按钮。
 // 不支持 View Transitions、或者用户要求减少动效时，直接切换。
+import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Screen } from '../store.ts';
 
@@ -59,6 +60,7 @@ export function navKind(from: View, to: View): Nav {
 // 记下最近一次点的是哪个元素：面板从它长出来
 let pressed: Element | null = null;
 let sheetOrigin: HTMLElement | null = null;
+let opened = 0; // 打开过几次面板：用来认出“关上之后又打开了”
 const ORIGIN = 'button, [role="button"], a, label, .kcard';
 export function trackOrigins() {
   document.addEventListener(
@@ -80,6 +82,14 @@ export function trackOrigins() {
 
 const reduced = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 脚本里的滚动（滚到最新发言、把要点滚到中间）也要尊重“减少动态效果”：CSS 的设置管不到它们
+export const scrollMotion = (): ScrollBehavior => (reduced() ? 'auto' : 'smooth');
+
+// 这个组件是不是在一次页面过渡里出现的：是的话，由过渡负责它的出场，不再叠一层自己的入场动画
+// （否则面板、学习页的开始按钮会一边从按钮变形过来，一边自己从底下升起）
+export const inTransition = () =>
+  typeof document !== 'undefined' && !!document.documentElement.dataset.nav;
+export const useArrivedInTransition = () => useState(inTransition)[0];
 const canAnimate = () =>
   typeof document !== 'undefined' &&
   typeof document.startViewTransition === 'function' &&
@@ -93,12 +103,27 @@ let running: ViewTransition | null = null;
 let capturing = false;
 export const holdingRenders = () => capturing;
 
-// commit 负责把新状态交给界面；screen 变了时顺便回到页面顶部（在新的一帧里做，旧画面不会先跳一下）
+// 换页时记下离开的页面滚到了哪里：从知识库卡片回到列表时滚回原处，卡片才能缩回它原来的位置
+const scrolled = new Map<Screen, number>();
+let returning: { screen: Screen; top: number } | null = null;
+// 新页面挂上时问一句：这次是不是回到原来的地方，原来滚到了哪（下一次换页就作废）
+export const returnScroll = (screen: Screen): number | null =>
+  returning?.screen === screen ? returning.top : null;
+
+// commit 负责把新状态交给界面；screen 变了时先回到页面顶部再画新页面（在新的一帧里做，旧画面不会先跳一下）。
+// 先滚再画：新页面挂上时可以自己决定停在哪（讨论页停在最新的发言，知识库回到原来的位置），不会被这里盖掉
 export function transition(from: View, to: View, commit: () => void) {
   const toTop = from.screen !== to.screen;
+  if (toTop) {
+    scrolled.set(from.screen, globalThis.scrollY ?? 0);
+    returning =
+      from.screen === 'card' && to.screen === 'library'
+        ? { screen: 'library', top: scrolled.get('library') ?? 0 }
+        : null;
+  }
   const apply = () => {
-    commit();
     if (toTop) globalThis.scrollTo?.({ top: 0 });
+    commit();
   };
   if (!canAnimate()) {
     forced = null;
@@ -111,8 +136,13 @@ export function transition(from: View, to: View, commit: () => void) {
   const origin = kind === 'open' && pressed instanceof HTMLElement ? pressed : null;
   if (origin) {
     sheetOrigin = origin;
+    opened++;
     name(origin, 'sheet');
   }
+  // 关上时接住名字的那个按钮。记在这次过渡自己身上：关上之后马上又打开别的面板时，
+  // 这次过渡结束的收尾不能把新面板的来处清掉
+  const closingTo = kind === 'close' ? sheetOrigin : null;
+  const openedBefore = opened;
   running?.skipTransition();
   capturing = true;
   const vt = document.startViewTransition(() => {
@@ -120,7 +150,7 @@ export function transition(from: View, to: View, commit: () => void) {
     flushSync(apply);
     if (origin) origin.style.viewTransitionName = '';
     // 关上：面板已经不在了，让原来那个按钮接过这个名字，面板缩回去
-    if (kind === 'close') name(sheetOrigin, 'sheet');
+    if (closingTo) name(closingTo, 'sheet');
   });
   running = vt;
   // 过渡被跳过时回调也会执行；万一没执行，别让界面一直不更新
@@ -131,13 +161,38 @@ export function transition(from: View, to: View, commit: () => void) {
     }
   });
   void vt.finished.finally(() => {
-    if (kind === 'close' && sheetOrigin) {
-      sheetOrigin.style.viewTransitionName = '';
-      sheetOrigin = null;
+    // 关上之后又从同一个按钮打开了面板：名字归新的那次过渡管，这里不动
+    const reopened = opened !== openedBefore && sheetOrigin === closingTo;
+    if (closingTo && !reopened) {
+      closingTo.style.viewTransitionName = '';
+      if (sheetOrigin === closingTo) sheetOrigin = null;
     }
     if (running === vt) {
       running = null;
       delete root.dataset.nav;
     }
   });
+}
+
+// 从分支图跳到某条发言时，讨论页这次换分支不自动滚到底（不然先滚到底、再滚回那条发言）
+let quietUntil = 0;
+export const holdAutoScroll = (ms: number) => {
+  quietUntil = Date.now() + ms;
+};
+export const autoScrollHeld = () => Date.now() < quietUntil;
+
+// 要点刚点亮时弹一下。元素一出现就会把 CSS 动画播一遍，所以进讨论页、换分支时已经亮着的不算“刚点亮”。
+// key 是“哪场讨论的哪个分支”，换了就重新记；同一个要点熄灭后再亮，还会弹
+export function litTracker(window = 700) {
+  let key: string | null = null;
+  let since = new Map<number, number>();
+  return (k: string, covered: number[], now: number) => {
+    if (k !== key) {
+      key = k;
+      since = new Map(covered.map(i => [i, -Infinity]));
+    }
+    for (const i of [...since.keys()]) if (!covered.includes(i)) since.delete(i);
+    for (const i of covered) if (!since.has(i)) since.set(i, now);
+    return (i: number) => now - (since.get(i) ?? -Infinity) < window;
+  };
 }
