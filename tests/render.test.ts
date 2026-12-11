@@ -59,6 +59,15 @@ test('every tab page renders on a fresh install', async () => {
   assert.match(text(await render('library')), /知识/);
 });
 
+// 底栏收起的动画按“当前是第几个标签”收拢格子（styles.css 的“底栏收起”），所以底栏要标出当前标签
+test('the tab bar marks which tab is current', async () => {
+  S.resetForTests();
+  const current = (html: string) => /<nav class="tabbar[^"]*" data-active="(\d)"/.exec(html)?.[1];
+  assert.equal(current(await render('learn')), '0');
+  assert.equal(current(await render('library')), '2');
+  assert.equal(current(await render('settings')), '3');
+});
+
 test('a demo discussion renders through every step: prepare, session, review, card', async () => {
   S.resetForTests();
   S.update(s => {

@@ -3233,24 +3233,77 @@ select:focus {
   border-radius: 20px;
 }
 
-/* 底栏收起：往下滚时只剩当前标签的小圆，缩到左下角 */
+/* 底栏收起：往下滚时只剩当前标签的小圆，缩到左下角。
+   四个标签一直在格子里，收起时别的格子宽度渐渐缩到 0、标签淡出，当前标签的文字淡出收起，
+   胶囊同时变窄。直接把别的标签藏掉会让当前标签先一下撑满整条胶囊、图标跳到正中，再跟着缩 */
 .tabbar {
   transition:
     width 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
     left 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
-    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    grid-template-columns 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    gap 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tabbar button {
+  min-width: 0;
+  overflow: hidden;
+  transition:
+    background 0.25s,
+    color 0.25s,
+    gap 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s,
+    visibility 0s;
+}
+.tabbar button > span:last-child {
+  max-height: 1.5em;
+  white-space: nowrap;
+  transition:
+    opacity 0.2s,
+    max-height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .tabbar.collapsed {
   width: var(--tab-h);
   left: max(16px, env(safe-area-inset-left, 0px));
   transform: none;
-  grid-template-columns: 1fr;
+  gap: 0;
 }
+.tabbar.collapsed[data-active='0'] {
+  grid-template-columns: 1fr 0fr 0fr 0fr;
+}
+.tabbar.collapsed[data-active='1'] {
+  grid-template-columns: 0fr 1fr 0fr 0fr;
+}
+.tabbar.collapsed[data-active='2'] {
+  grid-template-columns: 0fr 0fr 1fr 0fr;
+}
+.tabbar.collapsed[data-active='3'] {
+  grid-template-columns: 0fr 0fr 0fr 1fr;
+}
+.tabbar.collapsed button {
+  gap: 0;
+}
+/* 淡出完再藏起来（藏起来的标签点不到、读屏也跳过）；展开时立刻出现再淡入 */
 .tabbar.collapsed button:not(.active) {
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    background 0.25s,
+    color 0.25s,
+    gap 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s,
+    visibility 0s 0.2s;
 }
-.tabbar.collapsed button span:last-child {
-  display: none;
+.tabbar.collapsed button > span:last-child {
+  opacity: 0;
+  max-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabbar,
+  .tabbar button,
+  .tabbar button > span:last-child,
+  .tabbar.collapsed button:not(.active) {
+    transition: none;
+  }
 }
 
 /* 面板：四边留空隙的悬浮卡片；内容多时先停在半高，往上拖到全高，往下拖关掉 */
@@ -3835,10 +3888,19 @@ body::after {
   .tabbar.collapsed {
     width: var(--rail);
     left: 0;
+    gap: 6px;
+  }
+  .tabbar.collapsed[data-active] {
+    grid-template-columns: 1fr;
+  }
+  .tabbar.collapsed button {
+    gap: 2px;
   }
   .tabbar.collapsed button:not(.active),
-  .tabbar.collapsed button span:last-child {
-    display: flex;
+  .tabbar.collapsed button > span:last-child {
+    opacity: 1;
+    visibility: visible;
+    max-height: 1.5em;
   }
   .dock {
     bottom: 0;
@@ -3972,7 +4034,8 @@ body::after {
   :root {
     --rail: 72px;
   }
-  .tabbar {
+  .tabbar,
+  .tabbar.collapsed {
     grid-auto-rows: 56px;
     gap: 2px;
   }

@@ -156,9 +156,16 @@ export function TabBar() {
     ui.screen === s ||
     (s === 'library' && ui.screen === 'card') ||
     (s === 'session' && ui.screen === 'review');
-  const collapsed = useCollapseOnScroll(ui.screen);
+  const scrolledDown = useCollapseOnScroll(ui.screen);
+  // 收起时只留当前标签；当前页不属于任何标签时不收起，免得剩一个空圆
+  const current = tabs.findIndex(([s]) => active(s));
+  const collapsed = { on: scrolledDown.on && current >= 0, expand: scrolledDown.expand };
   return (
-    <nav className={'tabbar' + (collapsed.on ? ' collapsed' : '')} aria-label="主导航">
+    <nav
+      className={'tabbar' + (collapsed.on ? ' collapsed' : '')}
+      data-active={current >= 0 ? current : undefined}
+      aria-label="主导航"
+    >
       {tabs.map(([s, icon, label]) => (
         <button
           key={s}
